@@ -1,0 +1,61 @@
+<evaluation>
+  <qa_pair>
+    <question>What is the total amount I spent on groceries in January 2025?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting transaction categories to find groceries category ID, (2) Getting cashflow by category for January 2025, (3) Finding the groceries category total. This tests category-based filtering and cashflow analysis.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>Which merchant did I spend the most money with in the last 30 days, and how much was it?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Calculating date range for last 30 days, (2) Getting cashflow by merchant with limit=1, (3) Extracting merchant name and total. Tests merchant analysis and date calculations.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>How many credit card accounts do I currently have linked to Monarch Money?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting all accounts, (2) Filtering by type="credit", (3) Counting results. Tests account filtering and type identification.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>What was my savings rate in Q4 2024 (October through December)?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting cashflow summary for 2024-10-01 to 2024-12-31, (2) Extracting savingsRate field. Tests multi-month cashflow analysis.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>In December 2024, which category group had the highest total expenses: Food & Dining, Shopping, or Bills & Utilities?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting cashflow by category for December 2024, (2) Grouping by category groups, (3) Summing expenses per group, (4) Comparing the three specified groups. Tests category grouping and aggregation.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>What is the current balance of my oldest bank account (by creation date)?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting all accounts, (2) Filtering to type="bank", (3) Sorting by createdAt, (4) Getting first account's currentBalance. Tests account sorting and field extraction.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>How many transactions do I have tagged with "Business" in 2024?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting all tags to find "Business" tag ID, (2) Getting transactions for 2024-01-01 to 2024-12-31, (3) Filtering by tag ID, (4) Counting results. Tests tag-based filtering across multiple operations.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>What percentage of my total January 2025 budget have I used for the "Entertainment" category?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting categories to find Entertainment category ID, (2) Getting budgets for January 2025, (3) Finding Entertainment budget, (4) Extracting percentUsed field. Tests budget analysis and percentage calculations.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>Which recurring transaction has the highest monthly amount, and what is that amount?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting all recurring transactions, (2) Comparing amounts, (3) Finding the maximum, (4) Extracting merchant name and amount. Tests recurring transaction analysis and aggregation.</reasoning>
+  </qa_pair>
+
+  <qa_pair>
+    <question>How many investment accounts do I have with holdings worth more than $10,000?</question>
+    <answer>IMPLEMENTATION_REQUIRED</answer>
+    <reasoning>This requires: (1) Getting all accounts, (2) Filtering to investment accounts, (3) For each account, getting holdings and summing values, (4) Counting accounts with total > $10,000. Tests investment analysis and multi-step filtering.</reasoning>
+  </qa_pair>
+</evaluation>
