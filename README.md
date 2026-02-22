@@ -1,5 +1,7 @@
 # Monarch Money MCP Server
 
+__Although it can be used as a standalone, this is a submodule for the [MCP repository](https://github.com/canfie1d/mcp).__
+
 A Model Context Protocol (MCP) server that enables AI assistants to interact with your Monarch Money personal finance data. Manage accounts, transactions, budgets, and analyze your finances programmatically.
 
 ## Features
