@@ -11,6 +11,8 @@ export interface MonarchConfig {
   mfaSecretKey?: string;
   sessionFile?: string;
   token?: string;
+  sessionId?: string;
+  csrfToken?: string;
 }
 
 interface GraphQLResponse<T = any> {
@@ -32,6 +34,8 @@ interface LoginResponse {
 export class MonarchClient {
   private client: AxiosInstance;
   private token: string | null = null;
+  private sessionId: string | null = null;
+  private csrfToken: string | null = null;
   private sessionFile: string;
   private config: MonarchConfig;
 
@@ -43,12 +47,23 @@ export class MonarchClient {
     if (config.token || process.env.MONARCH_TOKEN) {
       this.token = config.token || process.env.MONARCH_TOKEN || null;
     }
+
+    // Check for cookie-based session (current production auth model)
+    if (config.sessionId || process.env.MONARCH_SESSION_ID) {
+      this.sessionId = config.sessionId || process.env.MONARCH_SESSION_ID || null;
+    }
+    if (config.csrfToken || process.env.MONARCH_CSRF_TOKEN) {
+      this.csrfToken = config.csrfToken || process.env.MONARCH_CSRF_TOKEN || null;
+    }
     
     this.client = axios.create({
       baseURL: 'https://api.monarch.com/graphql',
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'MonarchMoneyMCP/1.0',
+        'User-Agent': 'Mozilla/5.0',
+        'Origin': 'https://app.monarch.com',
+        'Referer': 'https://app.monarch.com/',
+        'Client-Platform': 'web',
       },
     });
 
@@ -179,7 +194,7 @@ export class MonarchClient {
    * Check if authenticated
    */
   isAuthenticated(): boolean {
-    return this.token !== null;
+    return this.token !== null || this.sessionId !== null;
   }
 
   /**
@@ -188,7 +203,14 @@ export class MonarchClient {
   async graphqlRequest<T = any>(query: string, variables: Record<string, any> = {}): Promise<T> {
     const headers: Record<string, string> = {};
     
-    if (this.token) {
+    if (this.sessionId) {
+      headers['Cookie'] = this.csrfToken
+        ? `session_id=${this.sessionId}; csrftoken=${this.csrfToken}`
+        : `session_id=${this.sessionId}`;
+      if (this.csrfToken) {
+        headers['X-CSRFToken'] = this.csrfToken;
+      }
+    } else if (this.token) {
       headers['Authorization'] = `Token ${this.token}`;
     }
 
