@@ -33,11 +33,14 @@ export const QUERIES = {
     }
   `,
 
+  // NOTE: There is no "accountHistory" field on the current Monarch schema —
+  // that was stale. The live field is snapshotsForAccount, which takes only
+  // an account id and returns the full history; date-range filtering (if
+  // requested) happens client-side in monarch-client.ts after the fetch.
   GET_ACCOUNT_HISTORY: `
-    query GetAccountHistory($accountId: UUID!, $startDate: Date, $endDate: Date) {
-      accountHistory(accountId: $accountId, startDate: $startDate, endDate: $endDate) {
+    query GetAccountHistory($accountId: UUID!) {
+      snapshotsForAccount(accountId: $accountId) {
         date
-        balance
         signedBalance
       }
     }
@@ -64,14 +67,18 @@ export const QUERIES = {
   `,
 
   // Transaction queries
+  // NOTE: "allTransactions" itself only takes a "filters" argument on the
+  // current schema — limit/offset/orderBy live on the nested "results" field,
+  // and startDate/endDate/search/accounts/categories/tags all live inside the
+  // $filters variable (TransactionFilterInput), not as separate top-level
+  // query variables. The old shape here (limit/offset directly on
+  // allTransactions, dates inlined into a literal filters object) was stale
+  // and Monarch's API rejected it outright.
   GET_TRANSACTIONS: `
-    query GetTransactions($limit: Int, $offset: Int, $startDate: Date, $endDate: Date, $search: String) {
-      allTransactions(limit: $limit, offset: $offset, filters: {
-        startDate: $startDate
-        endDate: $endDate
-        search: $search
-      }) {
-        results {
+    query GetTransactionsList($offset: Int, $limit: Int, $filters: TransactionFilterInput, $orderBy: TransactionOrdering) {
+      allTransactions(filters: $filters) {
+        totalCount
+        results(offset: $offset, limit: $limit, orderBy: $orderBy) {
           id
           amount
           pending
@@ -170,72 +177,105 @@ export const QUERIES = {
     }
   `,
 
+  // Monarch has no transactionsSummary field; totals come from aggregates.
   GET_TRANSACTIONS_SUMMARY: `
-    query GetTransactionsSummary($startDate: Date!, $endDate: Date!) {
-      transactionsSummary(startDate: $startDate, endDate: $endDate) {
-        totalIncome
-        totalExpenses
-        netIncome
-        averageDailyBalance
+    query GetTransactionsPage($filters: TransactionFilterInput) {
+      aggregates(filters: $filters) {
+        summary {
+          count
+          sum
+          sumIncome
+          sumExpense
+          avg
+        }
       }
     }
   `,
 
   // Budget queries
+  // Uses Monarch's real budget operation. There is no top-level "budgets" field
+  // in Monarch's schema; budget data lives under budgetData(startMonth, endMonth).
   GET_BUDGETS: `
-    query GetBudgets($startDate: Date, $endDate: Date) {
-      budgets(startDate: $startDate, endDate: $endDate) {
-        category {
-          id
-          name
-          group {
+    query Common_GetJointPlanningData($startDate: Date!, $endDate: Date!) {
+      budgetData(startMonth: $startDate, endMonth: $endDate) {
+        monthlyAmountsByCategory {
+          category {
             id
             name
-            type
+          }
+          monthlyAmounts {
+            month
+            plannedCashFlowAmount
+            actualAmount
+            remainingAmount
           }
         }
-        budgetAmount
-        actualAmount
-        remainingAmount
-        percentUsed
+        totalsByMonth {
+          month
+          totalIncome {
+            plannedAmount
+            actualAmount
+          }
+          totalExpenses {
+            plannedAmount
+            actualAmount
+          }
+        }
       }
     }
   `,
 
   // Cashflow queries
+  // Monarch has no cashflowSummary/cashflowByCategory/cashflowByMerchant fields.
+  // Cashflow is served by aggregates(filters, groupBy) as used by the web app's
+  // Web_GetCashFlowPage operation. Filters carry the date range.
   GET_CASHFLOW: `
-    query GetCashflow($startDate: Date!, $endDate: Date!) {
-      cashflowSummary(startDate: $startDate, endDate: $endDate) {
-        totalIncome
-        totalExpenses
-        savings
-        savingsRate
+    query Web_GetCashFlowPage($filters: TransactionFilterInput) {
+      summary: aggregates(filters: $filters, fillEmptyValues: true) {
+        summary {
+          sumIncome
+          sumExpense
+          savings
+          savingsRate
+        }
       }
     }
   `,
 
   GET_CASHFLOW_BY_CATEGORY: `
-    query GetCashflowByCategory($startDate: Date!, $endDate: Date!) {
-      cashflowByCategory(startDate: $startDate, endDate: $endDate) {
-        category {
-          id
-          name
+    query Web_GetCashFlowPage($filters: TransactionFilterInput) {
+      byCategory: aggregates(filters: $filters, groupBy: ["category"]) {
+        groupBy {
+          category {
+            id
+            name
+            group {
+              id
+              name
+              type
+            }
+          }
         }
-        income
-        expenses
+        summary {
+          sum
+        }
       }
     }
   `,
 
   GET_CASHFLOW_BY_MERCHANT: `
-    query GetCashflowByMerchant($startDate: Date!, $endDate: Date!, $limit: Int) {
-      cashflowByMerchant(startDate: $startDate, endDate: $endDate, limit: $limit) {
-        merchant {
-          id
-          name
+    query Web_GetCashFlowPage($filters: TransactionFilterInput) {
+      byMerchant: aggregates(filters: $filters, groupBy: ["merchant"]) {
+        groupBy {
+          merchant {
+            id
+            name
+          }
         }
-        total
-        transactionCount
+        summary {
+          sum
+          count
+        }
       }
     }
   `,
@@ -260,9 +300,12 @@ export const QUERIES = {
     }
   `,
 
+  // NOTE: The bare "tags" field is stale — the live query is
+  // householdTransactionTags (all params optional/nullable, so it's safe to
+  // call with none, same as before).
   GET_TRANSACTION_TAGS: `
-    query GetTransactionTags {
-      tags {
+    query GetHouseholdTransactionTags {
+      householdTransactionTags {
         id
         name
         color
@@ -273,16 +316,27 @@ export const QUERIES = {
   `,
 
   // Recurring transactions
+  // NOTE: "recurringTransactions" is stale — the live field is
+  // recurringTransactionItems, and startDate/endDate are REQUIRED (Date!),
+  // not optional. monarch-client.ts defaults them to the current month
+  // (matching upstream client behavior) when the caller doesn't supply them.
   GET_RECURRING_TRANSACTIONS: `
-    query GetRecurringTransactions {
-      recurringTransactions {
-        id
+    query GetUpcomingRecurringTransactionItems($startDate: Date!, $endDate: Date!) {
+      recurringTransactionItems(startDate: $startDate, endDate: $endDate) {
+        date
+        isPast
+        transactionId
         amount
-        frequency
-        nextDate
-        merchant {
+        amountDiff
+        stream {
           id
-          name
+          frequency
+          amount
+          isApproximate
+          merchant {
+            id
+            name
+          }
         }
         category {
           id
@@ -460,18 +514,14 @@ export const MUTATIONS = {
   `,
 
   // Budget mutations
+  // Monarch has no setBudgetAmount mutation. Budget amounts are written via
+  // updateOrCreateBudgetItem (web app operation Common_UpdateBudgetItem).
   SET_BUDGET_AMOUNT: `
-    mutation SetBudgetAmount($categoryId: UUID!, $amount: Float!, $date: Date) {
-      setBudgetAmount(categoryId: $categoryId, amount: $amount, date: $date) {
-        budget {
-          category {
-            id
-            name
-          }
+    mutation Common_UpdateBudgetItem($input: UpdateOrCreateBudgetItemMutationInput!) {
+      updateOrCreateBudgetItem(input: $input) {
+        budgetItem {
+          id
           budgetAmount
-        }
-        errors {
-          message
         }
       }
     }

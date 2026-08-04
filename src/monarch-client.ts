@@ -257,11 +257,20 @@ export class MonarchClient {
 
   async getAccountHistory(accountId: string, startDate?: string, endDate?: string) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_ACCOUNT_HISTORY, {
+    const result: any = await this.graphqlRequest(QUERIES.GET_ACCOUNT_HISTORY, {
       accountId,
-      startDate,
-      endDate,
     });
+    const snapshots: Array<{ date: string; signedBalance: number }> = result?.snapshotsForAccount || [];
+    if (!startDate && !endDate) {
+      return { snapshotsForAccount: snapshots };
+    }
+    // snapshotsForAccount doesn't take a date range server-side — filter here.
+    const filtered = snapshots.filter((snap) => {
+      if (startDate && snap.date < startDate) return false;
+      if (endDate && snap.date > endDate) return false;
+      return true;
+    });
+    return { snapshotsForAccount: filtered };
   }
 
   async getAccountHoldings(accountId: string) {
@@ -314,9 +323,32 @@ export class MonarchClient {
     startDate?: string;
     endDate?: string;
     search?: string;
+    accountId?: string;
+    accountIds?: string[];
+    categoryIds?: string[];
+    tagIds?: string[];
   } = {}) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_TRANSACTIONS, options);
+    const accounts = options.accountIds || (options.accountId ? [options.accountId] : undefined);
+    const filters: Record<string, any> = {
+      search: options.search || '',
+    };
+    if (options.startDate && options.endDate) {
+      filters.startDate = options.startDate;
+      filters.endDate = options.endDate;
+    } else if (Boolean(options.startDate) !== Boolean(options.endDate)) {
+      throw new Error('You must specify both start_date and end_date, not just one of them.');
+    }
+    if (accounts && accounts.length > 0) filters.accounts = accounts;
+    if (options.categoryIds && options.categoryIds.length > 0) filters.categories = options.categoryIds;
+    if (options.tagIds && options.tagIds.length > 0) filters.tags = options.tagIds;
+
+    return this.graphqlRequest(QUERIES.GET_TRANSACTIONS, {
+      offset: options.offset ?? 0,
+      limit: options.limit ?? 100,
+      orderBy: 'date',
+      filters,
+    });
   }
 
   async getTransactionDetails(id: string) {
@@ -331,7 +363,9 @@ export class MonarchClient {
 
   async getTransactionsSummary(startDate: string, endDate: string) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_TRANSACTIONS_SUMMARY, { startDate, endDate });
+    return this.graphqlRequest(QUERIES.GET_TRANSACTIONS_SUMMARY, {
+      filters: this.buildDateFilters(startDate, endDate),
+    });
   }
 
   async createTransaction(input: {
@@ -377,14 +411,66 @@ export class MonarchClient {
   // BUDGET METHODS
   // =============================================================================
 
+  /**
+   * Monarch's aggregates queries take a TransactionFilterInput rather than
+   * bare date arguments. Empty arrays are included to match the web app.
+   */
+  private buildDateFilters(startDate: string, endDate: string) {
+    return {
+      search: '',
+      categories: [],
+      accounts: [],
+      tags: [],
+      startDate,
+      endDate,
+    };
+  }
+
+  /** Normalize a date to the first of its month (Monarch budgets are month-keyed). */
+  private toMonthStart(date?: string): string {
+    const d = date ? new Date(`${date}T00:00:00Z`) : new Date();
+    const year = d.getUTCFullYear();
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    return `${year}-${month}-01`;
+  }
+
   async getBudgets(startDate?: string, endDate?: string) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_BUDGETS, { startDate, endDate });
+    const start = this.toMonthStart(startDate);
+    const end = this.toMonthStart(endDate ?? startDate);
+    const data = await this.graphqlRequest(QUERIES.GET_BUDGETS, {
+      startDate: start,
+      endDate: end,
+    });
+
+    const byCategory = data?.budgetData?.monthlyAmountsByCategory ?? [];
+    const budgets = byCategory.flatMap((entry: any) =>
+      (entry.monthlyAmounts ?? []).map((m: any) => ({
+        category: entry.category,
+        month: m.month,
+        budgetAmount: m.plannedCashFlowAmount,
+        actualAmount: m.actualAmount,
+        remainingAmount: m.remainingAmount,
+      }))
+    );
+
+    return {
+      budgets,
+      totalsByMonth: data?.budgetData?.totalsByMonth ?? [],
+    };
   }
 
   async setBudgetAmount(categoryId: string, amount: number, date?: string) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(MUTATIONS.SET_BUDGET_AMOUNT, { categoryId, amount, date });
+    return this.graphqlRequest(MUTATIONS.SET_BUDGET_AMOUNT, {
+      input: {
+        startDate: this.toMonthStart(date),
+        timeframe: 'month',
+        categoryId,
+        amount,
+        applyToFuture: false,
+      },
+    });
   }
 
   // =============================================================================
@@ -393,17 +479,49 @@ export class MonarchClient {
 
   async getCashflow(startDate: string, endDate: string) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_CASHFLOW, { startDate, endDate });
+    const data = await this.graphqlRequest(QUERIES.GET_CASHFLOW, {
+      filters: this.buildDateFilters(startDate, endDate),
+    });
+    const summary = data?.summary?.[0]?.summary ?? data?.summary?.summary ?? null;
+    return {
+      totalIncome: summary?.sumIncome ?? null,
+      totalExpenses: summary?.sumExpense ?? null,
+      savings: summary?.savings ?? null,
+      savingsRate: summary?.savingsRate ?? null,
+    };
   }
 
   async getCashflowByCategory(startDate: string, endDate: string) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_CASHFLOW_BY_CATEGORY, { startDate, endDate });
+    const data = await this.graphqlRequest(QUERIES.GET_CASHFLOW_BY_CATEGORY, {
+      filters: this.buildDateFilters(startDate, endDate),
+    });
+    const rows = data?.byCategory ?? [];
+    return {
+      byCategory: rows.map((row: any) => ({
+        category: row.groupBy?.category ?? null,
+        total: row.summary?.sum ?? null,
+      })),
+    };
   }
 
   async getCashflowByMerchant(startDate: string, endDate: string, limit?: number) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_CASHFLOW_BY_MERCHANT, { startDate, endDate, limit });
+    const data = await this.graphqlRequest(QUERIES.GET_CASHFLOW_BY_MERCHANT, {
+      filters: this.buildDateFilters(startDate, endDate),
+    });
+    let rows = (data?.byMerchant ?? []).map((row: any) => ({
+      merchant: row.groupBy?.merchant ?? null,
+      total: row.summary?.sum ?? null,
+      transactionCount: row.summary?.count ?? null,
+    }));
+    rows.sort(
+      (a: any, b: any) => Math.abs(b.total ?? 0) - Math.abs(a.total ?? 0)
+    );
+    if (limit && limit > 0) {
+      rows = rows.slice(0, limit);
+    }
+    return { byMerchant: rows };
   }
 
   // =============================================================================
@@ -444,9 +562,23 @@ export class MonarchClient {
   // OTHER METHODS
   // =============================================================================
 
-  async getRecurringTransactions() {
+  async getRecurringTransactions(startDate?: string, endDate?: string) {
     this.ensureAuthenticated();
-    return this.graphqlRequest(QUERIES.GET_RECURRING_TRANSACTIONS);
+    // startDate/endDate are required (Date!) on the live schema — default to
+    // the current calendar month, matching upstream client behavior, when
+    // the caller doesn't supply an explicit range.
+    if (Boolean(startDate) !== Boolean(endDate)) {
+      throw new Error('You must specify both start_date and end_date, not just one of them.');
+    }
+    if (!startDate || !endDate) {
+      const now = new Date();
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      const fmt = (d: Date) => d.toISOString().slice(0, 10);
+      startDate = fmt(startOfMonth);
+      endDate = fmt(endOfMonth);
+    }
+    return this.graphqlRequest(QUERIES.GET_RECURRING_TRANSACTIONS, { startDate, endDate });
   }
 
   async getSubscriptionDetails() {

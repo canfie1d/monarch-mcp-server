@@ -253,6 +253,10 @@ export const tools: Tool[] = [
           type: 'string',
           description: 'Search term to filter transactions by merchant name or notes',
         },
+        account_id: {
+          type: 'string',
+          description: 'UUID of a single account to filter transactions to (optional)',
+        },
       },
     },
   },
@@ -639,10 +643,19 @@ export const tools: Tool[] = [
   // Other tools
   {
     name: 'monarch_get_recurring_transactions',
-    description: 'Get future recurring transactions',
+    description: 'Get recurring transactions for a date range (defaults to the current calendar month if no dates given)',
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        start_date: {
+          type: 'string',
+          description: 'Start date in YYYY-MM-DD format (optional, defaults to start of current month)',
+        },
+        end_date: {
+          type: 'string',
+          description: 'End date in YYYY-MM-DD format (optional, defaults to end of current month)',
+        },
+      },
     },
   },
 
@@ -736,6 +749,7 @@ export async function handleToolCall(name: string, args: any): Promise<any> {
         startDate: args.start_date,
         endDate: args.end_date,
         search: args.search,
+        accountId: args.account_id,
       });
 
     case 'monarch_get_transaction_details':
@@ -838,7 +852,7 @@ export async function handleToolCall(name: string, args: any): Promise<any> {
     // Other
     case 'monarch_get_recurring_transactions':
       await ensureAuthenticated();
-      return await client.getRecurringTransactions();
+      return await client.getRecurringTransactions(args.start_date, args.end_date);
 
     case 'monarch_get_subscription':
       await ensureAuthenticated();

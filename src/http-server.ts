@@ -26,13 +26,19 @@ if (!PUBLIC_URL) {
   process.exit(1);
 }
 
-const issuerUrl = new URL(PUBLIC_URL);
-const mcpEndpoint = new URL('/mcp', PUBLIC_URL);
+const publicBase = new URL(PUBLIC_URL);
+// Issuer must be the origin only (no trailing slash path component).
+const issuerUrl = new URL(publicBase.origin);
+const mcpEndpoint = new URL('/mcp', publicBase.origin);
 const provider = new StatelessOAuthProvider(OAUTH_SIGNING_SECRET, OAUTH_PASSPHRASE);
 
 // Binding to 0.0.0.0 is required on Fly.io; DNS-rebinding protection is
 // therefore skipped in favor of the OAuth bearer-token check below.
 const app = createMcpExpressApp({ host: '0.0.0.0' });
+
+// Fly terminates TLS and sets X-Forwarded-For; trust the first proxy hop so
+// express-rate-limit on OAuth routes works correctly.
+app.set('trust proxy', 1);
 
 // Unauthenticated health check for Fly's health checks / load balancer.
 app.get('/health', (_req: Request, res: Response) => {
