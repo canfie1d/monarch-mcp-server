@@ -79,6 +79,10 @@ export const QUERIES = {
       allTransactions(filters: $filters) {
         totalCount
         results(offset: $offset, limit: $limit, orderBy: $orderBy) {
+          ownedByUser {
+            id
+            displayName
+          }
           id
           amount
           pending
