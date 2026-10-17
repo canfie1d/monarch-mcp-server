@@ -328,6 +328,26 @@ await use_mcp_tool({
 - `monarch_get_subscription` - Subscription details
 - `monarch_get_institutions` - Linked institutions
 
+## Deployment
+
+Production is the Home Assistant add-on.
+
+A push to `main` runs two GitHub Actions:
+
+- **CI** installs dependencies and builds the server.
+- **Release** builds the Dockerfile for `aarch64` and `amd64`, pushes those images to GHCR, and commits the new version into `monarch_mcp/config.yaml`. That version-only commit does not start another release.
+
+Images:
+
+| Arch | Image |
+|------|--------|
+| Pi (`aarch64`) | `ghcr.io/canfie1d/aarch64-addon-monarch-mcp:<version>` |
+| `amd64` | `ghcr.io/canfie1d/amd64-addon-monarch-mcp:<version>` |
+
+The repo is private, so the packages are private too. After the first release, either make those two packages public, or give Home Assistant a GitHub token that can read packages. Then, in the add-on store, add this repository (`https://github.com/canfie1d/monarch-mcp-server`), install **Monarch Money MCP**, and turn on automatic updates.
+
+Add-on options are written to the process environment on start: `OAUTH_SIGNING_SECRET`, `OAUTH_PASSPHRASE`, `PUBLIC_URL`, and the Monarch session cookies (`MONARCH_SESSION_ID`, `MONARCH_CSRF_TOKEN`). `PUBLIC_URL` must be the public origin Claude uses to reach the server.
+
 ## Development
 
 ### Build

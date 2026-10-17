@@ -22,7 +22,7 @@ if (!OAUTH_PASSPHRASE) {
   process.exit(1);
 }
 if (!PUBLIC_URL) {
-  console.error('PUBLIC_URL is not set (e.g. https://monarch-mcp-canfield.fly.dev). Required for OAuth issuer/resource metadata.');
+  console.error('PUBLIC_URL is not set (e.g. https://monarch.example.com). Required for OAuth issuer/resource metadata.');
   process.exit(1);
 }
 
@@ -32,15 +32,16 @@ const issuerUrl = new URL(publicBase.origin);
 const mcpEndpoint = new URL('/mcp', publicBase.origin);
 const provider = new StatelessOAuthProvider(OAUTH_SIGNING_SECRET, OAUTH_PASSPHRASE);
 
-// Binding to 0.0.0.0 is required on Fly.io; DNS-rebinding protection is
-// therefore skipped in favor of the OAuth bearer-token check below.
+// Bind all interfaces so the HA host (and its reverse proxy) can reach the
+// process. DNS-rebinding protection is skipped in favor of the OAuth
+// bearer-token check below.
 const app = createMcpExpressApp({ host: '0.0.0.0' });
 
-// Fly terminates TLS and sets X-Forwarded-For; trust the first proxy hop so
-// express-rate-limit on OAuth routes works correctly.
+// The reverse proxy terminates TLS and sets X-Forwarded-For; trust the first
+// proxy hop so express-rate-limit on OAuth routes works correctly.
 app.set('trust proxy', 1);
 
-// Unauthenticated health check for Fly's health checks / load balancer.
+// Unauthenticated health check for the host's health checks.
 app.get('/health', (_req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });
 });

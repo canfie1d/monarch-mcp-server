@@ -9,9 +9,7 @@
     "prepare": "npm run build",
     "inspector": "npx @modelcontextprotocol/inspector dist/index.js",
     "start": "node dist/index.js",
-    "start:http": "node dist/http-server.js",
-    "fly:refresh-cookies": "bash scripts/fly-refresh-cookies.sh",
-    "fly:rotate-token": "bash scripts/rotate-monarch-token.sh"
+    "start:http": "node dist/http-server.js"
   },
   "keywords": [
     "mcp",

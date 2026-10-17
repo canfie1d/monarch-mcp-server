@@ -1,0 +1,39 @@
+name: Monarch Money MCP
+version: "1.0.0"
+slug: monarch_mcp
+description: MCP server for Monarch Money
+url: https://github.com/canfie1d/monarch-mcp-server
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8080
+panel_icon: mdi:bank
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: MCP server, for a reverse proxy on the host
+image: ghcr.io/canfie1d/{arch}-addon-monarch-mcp
+options:
+  oauth_signing_secret: ""
+  oauth_passphrase: ""
+  public_url: ""
+  monarch_session_id: ""
+  monarch_csrf_token: ""
+  monarch_token: ""
+  monarch_email: ""
+  monarch_password: ""
+  monarch_mfa_secret: ""
+schema:
+  oauth_signing_secret: password
+  oauth_passphrase: password
+  public_url: str
+  monarch_session_id: password?
+  monarch_csrf_token: password?
+  monarch_token: password?
+  monarch_email: str?
+  monarch_password: password?
+  monarch_mfa_secret: password?
